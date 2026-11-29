@@ -12,6 +12,7 @@ React hooks that encapsulate reusable game logic.
 | `useClientWordValidation` | `src/hooks/useClientWordValidation.ts` | Local validation with server fallback |
 | `useHighlightManager` | `src/hooks/use-highlight-manager.ts` | Board highlight animations |
 | `useMobileListener` | `src/hooks/use-mobile-listener.ts` | Mobile viewport detection (768px) |
+| `useCopyRoomLink` | `src/hooks/use-copy-room-link.ts` | The room chips' copy button: copies the room's link (or invite) and keeps it for the label |
 | `useClientValidationPersistence` | `src/hooks/useClientValidationPersistence.ts` | Validation preference persistence in localStorage |
 
 ## Details
