@@ -1,12 +1,7 @@
-import fs from "fs";
-import path from "path";
+import { dataPath, readJson, writeJsonAtomic } from "./dataDir";
 import type { StreakData, SessionStats } from "../src/interfaces/server";
 
-const STREAK_FILE_PATH = path.join(
-  process.cwd(),
-  "data",
-  "player-streaks.json"
-);
+export const STREAK_FILE = "player-streaks.json";
 const SESSION_DURATION = 6 * 60 * 60 * 1000; // 6 horas en milisegundos
 
 export class StreakTracker {
@@ -19,24 +14,17 @@ export class StreakTracker {
 
   loadStreaks(): void {
     try {
-      const dataDir = path.dirname(STREAK_FILE_PATH);
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
+      const streakData = readJson<Record<string, StreakData> | null>(dataPath(STREAK_FILE), null);
+      if (!streakData) return;
 
-      if (fs.existsSync(STREAK_FILE_PATH)) {
-        const data = fs.readFileSync(STREAK_FILE_PATH, "utf8");
-        const streakData: Record<string, StreakData> = JSON.parse(data);
+      Object.entries(streakData).forEach(([playerName, playerData]) => {
+        const sessionTime = playerData.sessionStartTime || playerData.lastWinTime;
+        if (this.isSessionActive(sessionTime)) {
+          this.streaks.set(playerName, playerData);
+        }
+      });
 
-        Object.entries(streakData).forEach(([playerName, playerData]) => {
-          const sessionTime = playerData.sessionStartTime || playerData.lastWinTime;
-          if (this.isSessionActive(sessionTime)) {
-            this.streaks.set(playerName, playerData);
-          }
-        });
-
-        console.log(`Rachas cargadas: ${this.streaks.size} jugadores activos`);
-      }
+      console.log(`Rachas cargadas: ${this.streaks.size} jugadores activos`);
     } catch (error) {
       console.error("Error cargando rachas:", error);
       this.streaks = new Map();
@@ -45,8 +33,7 @@ export class StreakTracker {
 
   saveStreaks(): void {
     try {
-      const streakData = Object.fromEntries(this.streaks);
-      fs.writeFileSync(STREAK_FILE_PATH, JSON.stringify(streakData, null, 2));
+      writeJsonAtomic(dataPath(STREAK_FILE), Object.fromEntries(this.streaks));
     } catch (error) {
       console.error("Error guardando rachas:", error);
     }

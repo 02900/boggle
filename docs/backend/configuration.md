@@ -9,7 +9,6 @@ File: `config/constants.js`
 | `TIME_LIMIT` | 188s | 3 minutes of gameplay + 8 seconds of dice animation |
 | `ROTATION_COOLDOWN` | 30000ms | Minimum time between board rotations |
 | `DEBUG_MODE` | `true` | Enables detailed socket event logs in the console |
-| `SCOREBOARD_FILE` | `scoreboard.json` | Leaderboard persistence file |
 
 ## Boggle Dice
 
@@ -53,11 +52,25 @@ File: `game/gameConfig.js` - function `calculateWordPoints(word)`
 
 ## Persistence
 
-- **Scoreboards**: one per game, at the root (`SCOREBOARD_FILES` in `config/constants.ts`):
-  `scoreboard.json` (Boggle) and `scoreboard-scrabble.json` (Scrabble). Top 50 scores with name,
-  score, date, and player count. `utils/scoreboard.ts` takes the game type; each game class
-  declares its `gameType`.
-- **Win Streaks**: `data/player-streaks.json`. Win streaks per player in 6-hour windows. Automatically cleaned up upon expiration.
+Everything the server writes lives in one data folder: `BOGGLE_DATA_DIR`, or `./data` by
+default (`utils/dataDir.ts`). It is git-ignored and is never part of a deploy: on a server,
+point `BOGGLE_DATA_DIR` outside the code's folder.
+
+| File in the data folder | Holds |
+| --- | --- |
+| `scoreboard.json` | Boggle's top 50 (name, score, date, player count) |
+| `scoreboard-scrabble.json` | Scrabble's top 50 |
+| `player-streaks.json` | Win streaks per player, in 6-hour windows; expired ones are dropped |
+| `scrabble-sessions/<room>.json` | A Scrabble game in progress, to resume it after a reload or a restart |
+
+Files are written atomically (a temporary file renamed over the old one), so a crash leaves
+the old version or the new one, never half a file. A file that does not parse is renamed to
+`<name>.corrupt-<time>` and the game starts from empty, so nothing overwrites what is left of
+it.
+
+The scoreboard file names are `SCOREBOARD_FILES` in `config/constants.ts`;
+`utils/scoreboard.ts` takes the game type, and each game class declares its `gameType`. The
+e2e server uses its own data folder, so test games never reach the real leaderboards.
 
 ## Scrabble
 

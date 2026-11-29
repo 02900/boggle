@@ -33,7 +33,7 @@ const isGlobalConfig = (f) =>
   ) || f.startsWith(".husky/") || f.startsWith("scripts/");
 
 const isDoc = (f) =>
-  /\.(md|txt)$/.test(f) || f.startsWith("docs/") || f === "scoreboard.json";
+  /\.(md|txt)$/.test(f) || f.startsWith("docs/");
 
 const isCode = (f) => /\.(ts|tsx|js|jsx|mjs|cjs|json)$/.test(f) && !isDoc(f);
 

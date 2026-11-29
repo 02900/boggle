@@ -42,7 +42,7 @@ boggle/
 ├── config/                   # Constants
 │   └── constants.js          # Timers, cooldowns, flags
 ├── utils/                    # Backend utilities
-├── data/                     # Persistent data (streaks)
+├── data/                     # What the server writes (git-ignored; BOGGLE_DATA_DIR moves it)
 ├── src/                      # Frontend (Next.js + TypeScript)
 │   ├── app/                  # App router
 │   ├── components/           # React components
@@ -52,7 +52,6 @@ boggle/
 │   ├── utils/                # Frontend utilities
 │   └── interfaces/           # TypeScript types
 ├── docs/                     # Technical documentation
-├── scoreboard.json           # Persistent leaderboard
 └── file-2017.txt             # Spanish dictionary
 ```
 

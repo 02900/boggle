@@ -1,24 +1,28 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
-vi.mock("fs");
-
-const STREAK_FILE_PATH = path.join(process.cwd(), "data", "player-streaks.json");
 const SESSION_DURATION = 6 * 60 * 60 * 1000; // 6 hours
 
-import { StreakTracker } from "../streakTracker";
+import { StreakTracker, STREAK_FILE } from "../streakTracker";
+
+// A real data folder per test: BOGGLE_DATA_DIR is where the streaks are kept
+let dir: string;
+const streakFile = () => path.join(dir, STREAK_FILE);
+const readStreaks = () => JSON.parse(fs.readFileSync(streakFile(), "utf8"));
 
 describe("StreakTracker", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(fs.existsSync).mockReturnValue(false);
-    vi.mocked(fs.writeFileSync).mockImplementation(() => {});
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "boggle-streaks-"));
+    vi.stubEnv("BOGGLE_DATA_DIR", dir);
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   function createTracker(): StreakTracker {
@@ -27,7 +31,6 @@ describe("StreakTracker", () => {
 
   describe("constructor / loadStreaks", () => {
     it("initializes with empty Map when no file exists", () => {
-      vi.mocked(fs.existsSync).mockReturnValue(false);
       const tracker = createTracker();
       expect(tracker.streaks.size).toBe(0);
     });
@@ -37,8 +40,7 @@ describe("StreakTracker", () => {
       const data: Record<string, { wins: number; lastWinTime: number; sessionStartTime: number }> = {
         Alice: { wins: 3, lastWinTime: now, sessionStartTime: now - 1000 },
       };
-      vi.mocked(fs.existsSync).mockReturnValue(true);
-      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(data));
+      fs.writeFileSync(streakFile(), JSON.stringify(data));
 
       const tracker = createTracker();
       expect(tracker.streaks.has("Alice")).toBe(true);
@@ -51,20 +53,19 @@ describe("StreakTracker", () => {
         Active: { wins: 2, lastWinTime: now, sessionStartTime: now - 1000 },
         Expired: { wins: 5, lastWinTime: now - SESSION_DURATION - 1, sessionStartTime: now - SESSION_DURATION - 5000 },
       };
-      vi.mocked(fs.existsSync).mockReturnValue(true);
-      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(data));
+      fs.writeFileSync(streakFile(), JSON.stringify(data));
 
       const tracker = createTracker();
       expect(tracker.streaks.has("Active")).toBe(true);
       expect(tracker.streaks.has("Expired")).toBe(false);
     });
 
-    it("handles corrupt JSON gracefully", () => {
-      vi.mocked(fs.existsSync).mockReturnValue(true);
-      vi.mocked(fs.readFileSync).mockReturnValue("not valid json {{{");
+    it("handles corrupt JSON gracefully, keeping the file aside", () => {
+      fs.writeFileSync(streakFile(), "not valid json {{{");
 
       const tracker = createTracker();
       expect(tracker.streaks.size).toBe(0);
+      expect(fs.readdirSync(dir).some((f) => f.startsWith(`${STREAK_FILE}.corrupt-`))).toBe(true);
     });
   });
 
@@ -120,10 +121,9 @@ describe("StreakTracker", () => {
 
     it("calls saveStreaks after recording", () => {
       const tracker = createTracker();
-      vi.mocked(fs.writeFileSync).mockClear();
 
       tracker.recordWin("Player");
-      expect(fs.writeFileSync).toHaveBeenCalled();
+      expect(readStreaks()).toEqual({ Player: expect.objectContaining({ wins: 1 }) });
     });
   });
 
@@ -220,10 +220,8 @@ describe("StreakTracker", () => {
         lastWinTime: now - SESSION_DURATION - 1,
         sessionStartTime: now - SESSION_DURATION - 5000,
       });
-      vi.mocked(fs.writeFileSync).mockClear();
-
       tracker.cleanExpiredSessions();
-      expect(fs.writeFileSync).toHaveBeenCalled();
+      expect(readStreaks()).toEqual({});
     });
 
     it("returns 0 when nothing to clean", () => {

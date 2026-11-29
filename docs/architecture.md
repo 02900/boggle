@@ -91,7 +91,7 @@ Rooms with nobody connected are deleted after 10 minutes (`ROOM_IDLE_TTL_MS`). I
 `/<game>?sala=CODE`.
 
 The dictionary (~640k words) is parsed once per word-length rule and shared by all games.
-Each game has its own leaderboard file (`scoreboard.json`, `scoreboard-scrabble.json`), shared
+Each game has its own leaderboard file in the data folder (`scoreboard.json`, `scoreboard-scrabble.json`), shared
 by all its rooms.
 
 ### Scrabble
@@ -100,7 +100,7 @@ by all its rooms.
 - The server is authoritative: racks are private (sent per player in `game-state`), tiles are
   rebuilt from the server rack, and moves are validated by `game/scrabble/moveEvaluation.ts`
   (pure rules also used by the client to preview the score).
-- Sessions are persisted to `data/scrabble-sessions/<roomCode>.json` after each turn, so players
+- Sessions are persisted to `<data folder>/scrabble-sessions/<roomCode>.json` after each turn, so players
   can rejoin after a reload (30s grace period) or a server restart (the room is recreated from
   the file with the same code).
 - Protocol and lifecycle: [scrabble/socket-events.md](./scrabble/socket-events.md).

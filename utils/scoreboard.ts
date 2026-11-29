@@ -1,27 +1,14 @@
-import fs from "fs";
-import path from "path";
 import { SCOREBOARD_FILES, type GameType } from "../config/constants";
+import { dataPath, readJson, writeJsonAtomic } from "./dataDir";
 import type { ScoreboardEntry } from "../src/interfaces/server";
 
-// SCOREBOARD_DIR lets the e2e server keep test games out of the real leaderboards
-const getScoreboardPath = (gameType: GameType): string =>
-  path.join(process.env.SCOREBOARD_DIR || process.cwd(), SCOREBOARD_FILES[gameType]);
+// In the data folder (BOGGLE_DATA_DIR), never in the code's folder or in git
+const getScoreboardPath = (gameType: GameType): string => dataPath(SCOREBOARD_FILES[gameType]);
 
 export function loadScoreboard(gameType: GameType): ScoreboardEntry[] {
   try {
-    const scoreboardPath = getScoreboardPath(gameType);
-    if (fs.existsSync(scoreboardPath)) {
-      const data = fs.readFileSync(scoreboardPath, "utf8");
-      return JSON.parse(data);
-    } else {
-      const emptyScoreboard: ScoreboardEntry[] = [];
-      fs.writeFileSync(
-        scoreboardPath,
-        JSON.stringify(emptyScoreboard, null, 2)
-      );
-      console.log("Archivo de scoreboard creado:", scoreboardPath);
-      return emptyScoreboard;
-    }
+    const scoreboard = readJson<unknown>(getScoreboardPath(gameType), []);
+    return Array.isArray(scoreboard) ? (scoreboard as ScoreboardEntry[]) : [];
   } catch (error) {
     console.error("Error al cargar scoreboard:", error);
     return [];
@@ -30,8 +17,7 @@ export function loadScoreboard(gameType: GameType): ScoreboardEntry[] {
 
 export function saveScoreboard(gameType: GameType, scoreboard: ScoreboardEntry[]): void {
   try {
-    const scoreboardPath = getScoreboardPath(gameType);
-    fs.writeFileSync(scoreboardPath, JSON.stringify(scoreboard, null, 2));
+    writeJsonAtomic(getScoreboardPath(gameType), scoreboard);
   } catch (error) {
     console.error("Error al guardar scoreboard:", error);
   }

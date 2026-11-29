@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
-vi.mock("fs");
 vi.mock("../../config/constants", () => ({
   SCOREBOARD_FILES: { boggle: "scoreboard.json", scrabble: "scoreboard-scrabble.json" },
 }));
@@ -13,94 +13,82 @@ import {
   updateScoreboard,
 } from "../scoreboard";
 
+// A real data folder per test: BOGGLE_DATA_DIR is where the scoreboards live
+let dir: string;
+const file = (name: string) => path.join(dir, name);
+const writeBoard = (name: string, value: unknown) => fs.writeFileSync(file(name), JSON.stringify(value));
+const readBoard = (name: string) => JSON.parse(fs.readFileSync(file(name), "utf8"));
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "boggle-scores-"));
+  vi.stubEnv("BOGGLE_DATA_DIR", dir);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 describe("loadScoreboard", () => {
-  beforeEach(() => {
-    vi.mocked(fs.existsSync).mockReset();
-    vi.mocked(fs.readFileSync).mockReset();
-    vi.mocked(fs.writeFileSync).mockReset();
+  it("returns the saved entries", () => {
+    const entries = [{ name: "Alice", score: 10, date: "2026-01-01", playerCount: 2 }];
+    writeBoard("scoreboard.json", entries);
+
+    expect(loadScoreboard("boggle")).toEqual(entries);
   });
 
-  it("returns parsed JSON when the file exists", () => {
-    const entries = [
-      { name: "Alice", score: 10, date: "2026-01-01", playerCount: 2 },
-    ];
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(entries));
-
-    const result = loadScoreboard("boggle");
-
-    expect(result).toEqual(entries);
+  it("returns [] when there is no file yet, without creating one", () => {
+    expect(loadScoreboard("boggle")).toEqual([]);
+    expect(fs.existsSync(file("scoreboard.json"))).toBe(false);
   });
 
-  it("creates the file and returns [] when the file does not exist", () => {
-    vi.mocked(fs.existsSync).mockReturnValue(false);
+  it("returns [] for a broken file and keeps it aside", () => {
+    fs.writeFileSync(file("scoreboard.json"), "not valid json{{{");
 
-    const result = loadScoreboard("boggle");
-
-    expect(result).toEqual([]);
-    expect(fs.writeFileSync).toHaveBeenCalledWith(
-      expect.stringContaining("scoreboard.json"),
-      "[]"
-    );
+    expect(loadScoreboard("boggle")).toEqual([]);
+    expect(fs.readdirSync(dir).some((f) => f.startsWith("scoreboard.json.corrupt-"))).toBe(true);
   });
 
-  it("returns [] on parse error", () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readFileSync).mockReturnValue("not valid json{{{");
+  it("returns [] when the file holds something other than a list", () => {
+    writeBoard("scoreboard.json", { not: "a list" });
 
-    const result = loadScoreboard("boggle");
-
-    expect(result).toEqual([]);
+    expect(loadScoreboard("boggle")).toEqual([]);
   });
 });
 
 describe("saveScoreboard", () => {
-  beforeEach(() => {
-    vi.mocked(fs.writeFileSync).mockReset();
-  });
-
-  it("writes JSON to the correct path", () => {
-    const entries = [
-      { name: "Alice", score: 10, date: "2026-01-01", playerCount: 2 },
-    ];
+  it("writes the entries to the data folder", () => {
+    const entries = [{ name: "Alice", score: 10, date: "2026-01-01", playerCount: 2 }];
 
     saveScoreboard("boggle", entries);
 
-    expect(fs.writeFileSync).toHaveBeenCalledWith(
-      expect.stringContaining("scoreboard.json"),
-      JSON.stringify(entries, null, 2)
-    );
+    expect(readBoard("scoreboard.json")).toEqual(entries);
+  });
+
+  it("creates the data folder when it is missing", () => {
+    const nested = path.join(dir, "not", "yet");
+    vi.stubEnv("BOGGLE_DATA_DIR", nested);
+
+    saveScoreboard("boggle", []);
+
+    expect(fs.existsSync(path.join(nested, "scoreboard.json"))).toBe(true);
   });
 
   it("does not throw on write error", () => {
-    vi.mocked(fs.writeFileSync).mockImplementation(() => {
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
       throw new Error("disk full");
     });
 
     expect(() => saveScoreboard("boggle", [])).not.toThrow();
+    rename.mockRestore();
   });
 });
 
 describe("updateScoreboard", () => {
-  beforeEach(() => {
-    vi.mocked(fs.existsSync).mockReset();
-    vi.mocked(fs.readFileSync).mockReset();
-    vi.mocked(fs.writeFileSync).mockReset();
-    // Default: existing scoreboard is empty
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readFileSync).mockReturnValue("[]");
-  });
-
   it("adds scores > 0 to the existing scoreboard", () => {
-    const existing = [
-      { name: "Old", score: 5, date: "2026-01-01", playerCount: 2 },
-    ];
-    vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(existing));
+    writeBoard("scoreboard.json", [{ name: "Old", score: 5, date: "2026-01-01", playerCount: 2 }]);
 
-    const result = updateScoreboard(
-      [{ name: "New", score: 8 }],
-      3, "boggle"
-    );
+    const result = updateScoreboard([{ name: "New", score: 8 }], 3, "boggle");
 
     expect(result).toEqual(
       expect.arrayContaining([
@@ -108,6 +96,7 @@ describe("updateScoreboard", () => {
         expect.objectContaining({ name: "New", score: 8, playerCount: 3 }),
       ])
     );
+    expect(readBoard("scoreboard.json")).toEqual(result);
   });
 
   it("skips scores where score === 0", () => {
@@ -134,19 +123,14 @@ describe("updateScoreboard", () => {
       3, "boggle"
     );
 
-    for (let i = 1; i < result.length; i++) {
-      expect(result[i - 1].score).toBeGreaterThanOrEqual(result[i].score);
-    }
+    expect(result.map((e) => e.score)).toEqual([100, 50, 1]);
   });
 
   it("limits to top 50 entries", () => {
-    const existing = Array.from({ length: 48 }, (_, i) => ({
-      name: `Player${i}`,
-      score: i + 1,
-      date: "2026-01-01",
-      playerCount: 2,
-    }));
-    vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(existing));
+    writeBoard(
+      "scoreboard.json",
+      Array.from({ length: 48 }, (_, i) => ({ name: `Player${i}`, score: i + 1, date: "2026-01-01", playerCount: 2 }))
+    );
 
     const result = updateScoreboard(
       [
@@ -157,51 +141,28 @@ describe("updateScoreboard", () => {
       4, "boggle"
     );
 
-    expect(result.length).toBeLessThanOrEqual(50);
+    expect(result).toHaveLength(50);
+    expect(result[0].name).toBe("Extra1");
+    expect(result.some((e) => e.name === "Player0")).toBe(false);
   });
 
   it("adds date and playerCount fields to new entries", () => {
-    const result = updateScoreboard(
-      [{ name: "Alice", score: 15 }],
-      4, "boggle"
-    );
+    const result = updateScoreboard([{ name: "Alice", score: 15 }], 4, "boggle");
 
     const alice = result.find((e) => e.name === "Alice");
     expect(alice).toBeDefined();
-    expect(alice!.date).toBeDefined();
-    expect(typeof alice!.date).toBe("string");
+    expect(alice!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(alice!.playerCount).toBe(4);
   });
 });
 
 describe("one scoreboard per game", () => {
-  beforeEach(() => {
-    vi.mocked(fs.existsSync).mockReset().mockReturnValue(true);
-    vi.mocked(fs.readFileSync).mockReset().mockReturnValue("[]");
-    vi.mocked(fs.writeFileSync).mockReset();
-  });
-
   it("Scrabble reads and writes its own file, Boggle keeps scoreboard.json", () => {
+    writeBoard("scoreboard.json", [{ name: "Boggler", score: 7, date: "2026-01-01", playerCount: 2 }]);
+
     updateScoreboard([{ name: "Ana", score: 300 }], 2, "scrabble");
-    loadScoreboard("boggle");
 
-    expect(fs.writeFileSync).toHaveBeenCalledWith(
-      expect.stringMatching(/scoreboard-scrabble\.json$/),
-      expect.stringContaining("Ana")
-    );
-    expect(fs.readFileSync).toHaveBeenLastCalledWith(expect.stringMatching(/[\\/]scoreboard\.json$/), "utf8");
-  });
-});
-
-describe("SCOREBOARD_DIR", () => {
-  it("puts the leaderboards in another directory (e2e keeps them out of the real ones)", () => {
-    vi.stubEnv("SCOREBOARD_DIR", "/tmp/e2e");
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readFileSync).mockReturnValue("[]");
-
-    loadScoreboard("scrabble");
-
-    expect(fs.readFileSync).toHaveBeenLastCalledWith(path.join("/tmp/e2e", "scoreboard-scrabble.json"), "utf8");
-    vi.unstubAllEnvs();
+    expect(readBoard("scoreboard-scrabble.json")).toEqual([expect.objectContaining({ name: "Ana" })]);
+    expect(loadScoreboard("boggle")).toEqual([expect.objectContaining({ name: "Boggler" })]);
   });
 });
