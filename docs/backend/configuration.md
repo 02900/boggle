@@ -60,6 +60,7 @@ Set as environment variables; the defaults suit a small group of friends.
 | `HOST` | every interface | Address to listen on; `127.0.0.1` behind a reverse proxy |
 | `MAX_ROOMS` | `5` | Rooms open at once, Boggle and Scrabble together. At the limit, creating a room first deletes the oldest empty one of either game; if none is empty, it is refused. Resuming a saved Scrabble game after a restart counts as creating its room |
 | `BOGGLE_MAX_PLAYERS` | `12` | Players per Boggle room (Scrabble's limit is 4, `config/scrabbleConstants.ts`) |
+| `NEXT_PUBLIC_INVITE_ENDPOINT` | unset | Read at **build** time. For a site behind a login that hands out invite links: the URL the room's copy button POSTs `{"path": "/boggle?sala=K7QF"}` to, with the visitor's cookies. It must answer `{"url", "expiresAt"}` (`url` on the same site, `expiresAt` in ms, optional); the button copies `url` and shows how many hours it lasts. Unset, or when the request fails, the plain room link is copied (`src/utils/share-link.ts`) |
 
 Socket.IO accepts messages of 100 KB at most; every game message is a few hundred bytes.
 

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useScrabbleGameStore } from "@/stores/scrabble-game.store";
+import { useCopyRoomLink } from "@/hooks/use-copy-room-link";
 import { composeClasses } from "@/utils/compose-classes";
-import { roomLink } from "@/utils/room-url";
+import { copiedLabel } from "@/utils/share-link";
 
 /**
  * "Sala K7QF" with a button that copies the room's invite link. `className` goes on
@@ -12,24 +12,9 @@ import { roomLink } from "@/utils/room-url";
  */
 export function RoomCodeBadge({ className }: { className?: string }) {
   const code = useScrabbleGameStore((s) => s.gameId);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
-  }, [copied]);
+  const { copied, copy } = useCopyRoomLink(code);
 
   if (!code) return null;
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(roomLink(code));
-      setCopied(true);
-    } catch {
-      // Clipboard blocked (insecure origin, permissions): the code is still visible
-    }
-  };
 
   return (
     <div className={className}>
@@ -43,7 +28,7 @@ export function RoomCodeBadge({ className }: { className?: string }) {
       >
         Sala <span className="font-mono font-semibold tracking-wider text-ink">{code}</span>
         <span aria-live="polite" className={composeClasses(copied && "text-success")}>
-          {copied ? "· ¡Link copiado!" : "· Copiar link"}
+          {copied ? copiedLabel(copied, "· ¡Link copiado!") : "· Copiar link"}
         </span>
       </button>
     </div>
