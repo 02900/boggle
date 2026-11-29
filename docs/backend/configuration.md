@@ -59,7 +59,7 @@ Set as environment variables; the defaults suit a small group of friends.
 | `PORT` | `3000` | Port of the pages and the games (one port for both) |
 | `HOST` | every interface | Address to listen on; `127.0.0.1` behind a reverse proxy |
 | `MAX_ROOMS_PER_GAME` | `5` | Rooms open at once, per game: Boggle and Scrabble each have their own. At the limit, creating a room first deletes the oldest empty one; if none is empty, it is refused. Resuming a saved Scrabble game after a restart counts as creating its room |
-| `BOGGLE_MAX_PLAYERS` | `10` | Players per Boggle room (Scrabble's limit is 4, `config/scrabbleConstants.ts`) |
+| `BOGGLE_MAX_PLAYERS` | `12` | Players per Boggle room (Scrabble's limit is 4, `config/scrabbleConstants.ts`) |
 
 Socket.IO accepts messages of 100 KB at most; every game message is a few hundred bytes.
 

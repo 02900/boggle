@@ -112,12 +112,12 @@ describe("setupSocketHandlers (lobby and rooms)", () => {
   it("join-room is refused when the Boggle room is full", () => {
     const { code } = createRoom("boggle");
     const game = rooms.getRoom("boggle", code)!.game as unknown as FakeRoomGame;
-    game.canJoin.mockReturnValue({ ok: false, reason: "La sala está llena (10/10)" });
+    game.canJoin.mockReturnValue({ ok: false, reason: "La sala está llena (12/12)" });
     const guest = connect("guest");
 
     guest._trigger("join-room", { code, playerName: "Bob" });
 
-    expect(lastCall(guest, "join-failed")).toEqual({ reason: "La sala está llena (10/10)" });
+    expect(lastCall(guest, "join-failed")).toEqual({ reason: "La sala está llena (12/12)" });
     expect(guest.join).not.toHaveBeenCalledWith(`boggle:${code}`);
   });
 
