@@ -3,7 +3,7 @@ import { loadScoreboard } from "../utils/scoreboard";
 import { joinPlayer, setupSharedHandlers, type SharedHandlerHooks } from "./shared/sharedHandlers";
 import { setupBoggleHandlers } from "./boggle/boggleHandlers";
 import { rejoinScrabble, setupScrabbleHandlers } from "./scrabble/scrabbleHandlers";
-import { lobbyKey, normalizeRoomCode, type Room, type RoomManager } from "../game/rooms/RoomManager";
+import { lobbyKey, normalizeRoomCode, ROOM_LIMIT_REASON, type Room, type RoomManager } from "../game/rooms/RoomManager";
 import type { GameType } from "../config/constants";
 import type { BoggleGame } from "../game/boggle/BoggleGame";
 import type { ScrabbleGame } from "../game/scrabble/ScrabbleGame";
@@ -29,6 +29,7 @@ function hooksFor(io: TypedServer, gameType: GameType, room: Room): SharedHandle
   }
   const game = room.game as BoggleGame;
   return {
+    canJoin: () => game.canJoin(),
     onPlayerJoined: (s) => {
       debugLog("EMIT: eliminate-common-words-changed (initial sync)", { enabled: game.eliminateCommonWords }, s.id);
       s.emit("eliminate-common-words-changed", {
@@ -95,6 +96,11 @@ export function setupSocketHandlers(io: TypedServer, rooms: RoomManager): void {
 
     socket.on("create-room", (data) => {
       if (rejectIfInRoom()) return;
+      if (!rooms.makeRoomFor(gameType)) {
+        debugLog("EVENT: create-room refused (room limit)", { gameType }, socket.id);
+        socket.emit("join-failed", { reason: ROOM_LIMIT_REASON });
+        return;
+      }
       const playerName = cleanName(data?.playerName);
       const room = rooms.createRoom(gameType, playerName || "Anónimo");
       debugLog("EVENT: create-room", { gameType, code: room.code, playerName }, socket.id);

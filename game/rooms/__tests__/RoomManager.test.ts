@@ -6,6 +6,8 @@ import {
   roomKey,
 } from "../RoomManager";
 import { loadSession } from "../../scrabble/gameSessionStore";
+import { MAX_ROOMS_PER_GAME } from "../../../config/constants";
+import { BOGGLE_MAX_PLAYERS } from "../../../config/boggleConstants";
 import { createMockIO, type FakeRoomGame, type MockIO } from "../../../socket/__tests__/mock-helpers";
 
 vi.mock("../../../utils/debug", () => ({ debugLog: vi.fn() }));
@@ -79,7 +81,7 @@ describe("RoomManager", () => {
       { code: second.code, hostName: "Bob", playerCount: 0, maxPlayers: 4, status: "waiting", joinable: true },
       { code: first.code, hostName: "Ana", playerCount: 1, maxPlayers: 4, status: "waiting", joinable: false },
     ]);
-    expect(rooms.listRooms("boggle")[0]).toMatchObject({ hostName: "Caro", maxPlayers: null });
+    expect(rooms.listRooms("boggle")[0]).toMatchObject({ hostName: "Caro", maxPlayers: BOGGLE_MAX_PLAYERS });
   });
 
   it("pushes the updated list to the game's lobby when a room changes", () => {
@@ -127,6 +129,55 @@ describe("RoomManager", () => {
       vi.advanceTimersByTime(ROOM_IDLE_TTL_MS);
 
       expect(rooms.getRoom("scrabble", room.code)).toBeUndefined();
+    });
+  });
+
+  describe("room limit", () => {
+    const fill = (gameType: "boggle" | "scrabble", occupied: boolean) =>
+      Array.from({ length: MAX_ROOMS_PER_GAME }, (_, i) => {
+        vi.advanceTimersByTime(1000);
+        const room = rooms.createRoom(gameType, `P${i}`);
+        if (occupied) fake(room.game).addPlayer(`id${i}`, `P${i}`);
+        return room;
+      });
+
+    it("has room for new rooms below the limit, counting each game apart", () => {
+      fill("boggle", true);
+
+      expect(rooms.makeRoomFor("boggle")).toBe(false);
+      expect(rooms.makeRoomFor("scrabble")).toBe(true);
+    });
+
+    it("at the limit, deletes the oldest empty room to make way", () => {
+      const [oldest, second] = fill("boggle", false);
+
+      expect(rooms.makeRoomFor("boggle")).toBe(true);
+      expect(rooms.getRoom("boggle", oldest.code)).toBeUndefined();
+      expect(rooms.getRoom("boggle", second.code)).toBe(second);
+      expect(rooms.listRooms("boggle")).toHaveLength(MAX_ROOMS_PER_GAME - 1);
+    });
+
+    it("never deletes a room with someone in it", () => {
+      const occupied = fill("scrabble", true);
+
+      expect(rooms.makeRoomFor("scrabble")).toBe(false);
+      expect(rooms.listRooms("scrabble")).toHaveLength(occupied.length);
+    });
+
+    it("also bounds saved Scrabble games coming back", () => {
+      fill("scrabble", true);
+      vi.mocked(loadSession).mockReturnValue({ gameState: "playing", players: [{ name: "Ana" }] } as any);
+
+      expect(rooms.restoreScrabbleRoom("K7QF")).toBeUndefined();
+    });
+
+    it("shows Boggle rooms with their player limit", () => {
+      const room = rooms.createRoom("boggle", "Ana");
+      fake(room.game).canJoin.mockReturnValue({ ok: false, reason: "llena" });
+
+      expect(rooms.listRooms("boggle")).toEqual([
+        expect.objectContaining({ code: room.code, maxPlayers: BOGGLE_MAX_PLAYERS, joinable: false }),
+      ]);
     });
   });
 

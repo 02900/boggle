@@ -7,6 +7,7 @@ vi.mock("../../../utils/streakTracker", () => ({
 }));
 
 import { BoggleGame, hasWordWithPrefix } from "../BoggleGame";
+import { BOGGLE_MAX_PLAYERS } from "../../../config/boggleConstants";
 
 describe("hasWordWithPrefix", () => {
   const sorted = ["casa", "caso", "perro", "ñandú"].sort();
@@ -50,5 +51,19 @@ describe("findAllPossibleWords", () => {
     const start = performance.now();
     expect(game.findAllPossibleWords().totalWords).toBe(0);
     expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
+describe("canJoin", () => {
+  it("takes players up to the room's limit", () => {
+    const game = new BoggleGame();
+    for (let i = 0; i < BOGGLE_MAX_PLAYERS - 1; i++) game.addPlayer(`id${i}`, `P${i}`);
+    expect(game.canJoin()).toEqual({ ok: true });
+
+    game.addPlayer("last", "Last");
+    expect(game.canJoin()).toEqual({
+      ok: false,
+      reason: `La sala está llena (${BOGGLE_MAX_PLAYERS}/${BOGGLE_MAX_PLAYERS})`,
+    });
   });
 });

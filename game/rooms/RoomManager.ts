@@ -2,8 +2,9 @@ import { BoggleGame } from "../boggle/BoggleGame";
 import { ScrabbleGame } from "../scrabble/ScrabbleGame";
 import { loadSession } from "../scrabble/gameSessionStore";
 import { SCRABBLE_MAX_PLAYERS } from "../../config/scrabbleConstants";
+import { BOGGLE_MAX_PLAYERS } from "../../config/boggleConstants";
+import { MAX_ROOMS_PER_GAME, type GameType } from "../../config/constants";
 import { debugLog } from "../../utils/debug";
-import type { GameType } from "../../config/constants";
 import type { WordGame, GameIO } from "../shared/WordGame";
 import type { RoomSummary } from "../../src/interfaces/game";
 
@@ -12,6 +13,7 @@ export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const ROOM_CODE_LENGTH = 4;
 /** An empty room (nobody connected) is deleted this long after it empties. */
 export const ROOM_IDLE_TTL_MS = Number(process.env.ROOM_IDLE_TTL_MS) || 10 * 60 * 1000;
+export const ROOM_LIMIT_REASON = "Todas las salas están ocupadas: únete a una abierta o prueba en unos minutos";
 
 export interface Room {
   code: string;
@@ -78,6 +80,23 @@ export class RoomManager {
     return room;
   }
 
+  /**
+   * Whether one more room of this game fits under MAX_ROOMS_PER_GAME. At the limit, the
+   * oldest empty room (nobody connected, waiting to be deleted) is deleted to make way;
+   * with every room in use, the answer is no.
+   */
+  makeRoomFor(gameType: GameType): boolean {
+    const ofGame = [...this.rooms.values()].filter((room) => room.gameType === gameType);
+    if (ofGame.length < MAX_ROOMS_PER_GAME) return true;
+    const oldestEmpty = ofGame
+      .filter((room) => connectedPlayers(room.game) === 0)
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (!oldestEmpty) return false;
+    debugLog("ROOM_EVICTED", { gameType, code: oldestEmpty.code });
+    this.deleteRoom(oldestEmpty);
+    return true;
+  }
+
   getRoom(gameType: GameType, code: string): Room | undefined {
     return this.rooms.get(roomKey(gameType, code));
   }
@@ -91,6 +110,7 @@ export class RoomManager {
     if (existing) return existing;
     const session = loadSession(code);
     if (!session || session.gameState === "finished") return undefined;
+    if (!this.makeRoomFor("scrabble")) return undefined;
     return this.createRoom("scrabble", session.players[0]?.name ?? "?", code);
   }
 
@@ -136,9 +156,9 @@ export class RoomManager {
 
   private summarize(room: Room): RoomSummary {
     const { game } = room;
-    const maxPlayers = room.gameType === "scrabble" ? SCRABBLE_MAX_PLAYERS : null;
+    const maxPlayers = room.gameType === "scrabble" ? SCRABBLE_MAX_PLAYERS : BOGGLE_MAX_PLAYERS;
     const joinable =
-      room.gameType === "scrabble" ? (game as ScrabbleGame).canJoin().ok : true;
+      room.gameType === "scrabble" ? (game as ScrabbleGame).canJoin().ok : (game as BoggleGame).canJoin().ok;
     return {
       code: room.code,
       hostName: room.hostName,

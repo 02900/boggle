@@ -1,4 +1,4 @@
-import { TIME_LIMIT, ROTATION_COOLDOWN } from "../../config/boggleConstants";
+import { TIME_LIMIT, ROTATION_COOLDOWN, BOGGLE_MAX_PLAYERS } from "../../config/boggleConstants";
 import { getDiceConfiguration, calculateWordPoints } from "./boggleConfig";
 import { updateScoreboard } from "../../utils/scoreboard";
 import { debugLog } from "../../utils/debug";
@@ -623,6 +623,14 @@ export class BoggleGame extends WordGame {
       cooldownTime: this.rotationCooldown / 1000,
       rotationVersion: this.rotationVersion,
     };
+  }
+
+  /** Whether a new player may join: Boggle takes players mid-game, up to the room's limit. */
+  canJoin(): { ok: true } | { ok: false; reason: string } {
+    if (this.players.size >= BOGGLE_MAX_PLAYERS) {
+      return { ok: false, reason: `La sala está llena (${BOGGLE_MAX_PLAYERS}/${BOGGLE_MAX_PLAYERS})` };
+    }
+    return { ok: true };
   }
 
   findAllPossibleWords(): MaxScoreData {
