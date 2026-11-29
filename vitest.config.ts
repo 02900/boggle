@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import os from "os";
 import path from "path";
 
 export default defineConfig({
@@ -30,6 +31,8 @@ export default defineConfig({
             "socket/**/__tests__/**/*.test.ts",
           ],
           setupFiles: ["./game/shared/__tests__/setup.ts"],
+          // Whatever a test writes without its own folder never reaches the real ./data
+          env: { BOGGLE_DATA_DIR: path.join(os.tmpdir(), "boggle-test-data") },
         },
       },
     ],

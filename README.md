@@ -20,13 +20,13 @@ Real-time multiplayer Boggle game with Spanish dictionary validation, authentic 
 
 | Technology | Version | Usage |
 |-----------|---------|-------|
-| Next.js | 15.4.4 | Frontend framework |
-| React | 19.1.1 | UI |
-| TypeScript | 5.8.3 | Static typing |
-| Zustand | 5.0.6 | Global state |
-| Socket.IO | 4.8.1 | Real-time communication |
-| Tailwind CSS | 4.1.11 | Styles |
-| Vitest | 4.1.0 | Testing |
+| Next.js | 16.4.6 | Frontend framework |
+| React | 19.3.1 | UI |
+| TypeScript | 7.0.2 | Static typing (`tsc`; tools that need the compiler API get TypeScript 6) |
+| Zustand | 5.1.0 | Global state |
+| Socket.IO | 4.8.4 | Real-time communication |
+| Tailwind CSS | 4.3.5 | Styles |
+| Vitest | 5.1.2 | Testing |
 | Node.js | 22+ | Server runtime |
 
 ## Project Structure
@@ -42,7 +42,7 @@ boggle/
 ├── config/                   # Constants
 │   └── constants.js          # Timers, cooldowns, flags
 ├── utils/                    # Backend utilities
-├── data/                     # Persistent data (streaks)
+├── data/                     # What the server writes (git-ignored; BOGGLE_DATA_DIR moves it)
 ├── src/                      # Frontend (Next.js + TypeScript)
 │   ├── app/                  # App router
 │   ├── components/           # React components
@@ -52,7 +52,6 @@ boggle/
 │   ├── utils/                # Frontend utilities
 │   └── interfaces/           # TypeScript types
 ├── docs/                     # Technical documentation
-├── scoreboard.json           # Persistent leaderboard
 └── file-2017.txt             # Spanish dictionary
 ```
 

@@ -1,4 +1,4 @@
-import { TIME_LIMIT, ROTATION_COOLDOWN } from "../../config/boggleConstants";
+import { TIME_LIMIT, ROTATION_COOLDOWN, BOGGLE_MAX_PLAYERS } from "../../config/boggleConstants";
 import { getDiceConfiguration, calculateWordPoints } from "./boggleConfig";
 import { updateScoreboard } from "../../utils/scoreboard";
 import { debugLog } from "../../utils/debug";
@@ -11,6 +11,34 @@ import type {
   RotateBoardResult,
   MaxScoreData,
 } from "../../src/interfaces/server";
+
+/**
+ * The dictionary sorted, to tell whether any word starts with a prefix (binary search).
+ * Built once per dictionary and shared by every room: it holds references to the same
+ * strings, so it costs an array, not a second copy of the words.
+ */
+const sortedDictionaries = new WeakMap<Set<string>, string[]>();
+
+function sortedWords(words: Set<string>): string[] {
+  let sorted = sortedDictionaries.get(words);
+  if (!sorted) {
+    sorted = [...words].sort();
+    sortedDictionaries.set(words, sorted);
+  }
+  return sorted;
+}
+
+/** Whether some word of the sorted list starts with `prefix`. */
+export function hasWordWithPrefix(sorted: string[], prefix: string): boolean {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sorted[mid] < prefix) low = mid + 1;
+    else high = mid;
+  }
+  return low < sorted.length && sorted[low].startsWith(prefix);
+}
 
 export class BoggleGame extends WordGame {
   readonly gameType = "boggle" as const;
@@ -597,6 +625,14 @@ export class BoggleGame extends WordGame {
     };
   }
 
+  /** Whether a new player may join: Boggle takes players mid-game, up to the room's limit. */
+  canJoin(): { ok: true } | { ok: false; reason: string } {
+    if (this.players.size >= BOGGLE_MAX_PLAYERS) {
+      return { ok: false, reason: `La sala está llena (${BOGGLE_MAX_PLAYERS}/${BOGGLE_MAX_PLAYERS})` };
+    }
+    return { ok: true };
+  }
+
   findAllPossibleWords(): MaxScoreData {
     const allWords: Array<{
       word: string;
@@ -606,6 +642,7 @@ export class BoggleGame extends WordGame {
     const visited = Array(4)
       .fill(null)
       .map(() => Array(4).fill(false) as boolean[]);
+    const sorted = sortedWords(this.words);
 
     const dfs = (
       row: number,
@@ -613,10 +650,13 @@ export class BoggleGame extends WordGame {
       currentWord: string,
       currentPath: [number, number][]
     ): void => {
-      visited[row][col] = true;
-
       const cellLetter = this.board[row][col].toLowerCase();
       currentWord += cellLetter;
+      // No word starts this way: nothing further down this path. Without this cut the
+      // search walks every path of the board (about 12 million) and blocks the server.
+      if (!hasWordWithPrefix(sorted, currentWord)) return;
+
+      visited[row][col] = true;
       currentPath.push([row, col]);
 
       if (currentWord.length >= 3 && this.words.has(currentWord)) {

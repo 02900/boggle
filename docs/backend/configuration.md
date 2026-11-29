@@ -9,7 +9,6 @@ File: `config/constants.js`
 | `TIME_LIMIT` | 188s | 3 minutes of gameplay + 8 seconds of dice animation |
 | `ROTATION_COOLDOWN` | 30000ms | Minimum time between board rotations |
 | `DEBUG_MODE` | `true` | Enables detailed socket event logs in the console |
-| `SCOREBOARD_FILE` | `scoreboard.json` | Leaderboard persistence file |
 
 ## Boggle Dice
 
@@ -51,13 +50,40 @@ File: `game/gameConfig.js` - function `calculateWordPoints(word)`
 | 7 letters | 5 |
 | 8+ letters | 11 |
 
+## Server and limits
+
+Set as environment variables; the defaults suit a small group of friends.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PORT` | `3000` | Port of the pages and the games (one port for both) |
+| `HOST` | every interface | Address to listen on; `127.0.0.1` behind a reverse proxy |
+| `MAX_ROOMS` | `5` | Rooms open at once, Boggle and Scrabble together. At the limit, creating a room first deletes the oldest empty one of either game; if none is empty, it is refused. Resuming a saved Scrabble game after a restart counts as creating its room |
+| `BOGGLE_MAX_PLAYERS` | `12` | Players per Boggle room (Scrabble's limit is 4, `config/scrabbleConstants.ts`) |
+
+Socket.IO accepts messages of 100 KB at most; every game message is a few hundred bytes.
+
 ## Persistence
 
-- **Scoreboards**: one per game, at the root (`SCOREBOARD_FILES` in `config/constants.ts`):
-  `scoreboard.json` (Boggle) and `scoreboard-scrabble.json` (Scrabble). Top 50 scores with name,
-  score, date, and player count. `utils/scoreboard.ts` takes the game type; each game class
-  declares its `gameType`.
-- **Win Streaks**: `data/player-streaks.json`. Win streaks per player in 6-hour windows. Automatically cleaned up upon expiration.
+Everything the server writes lives in one data folder: `BOGGLE_DATA_DIR`, or `./data` by
+default (`utils/dataDir.ts`). It is git-ignored and is never part of a deploy: on a server,
+point `BOGGLE_DATA_DIR` outside the code's folder.
+
+| File in the data folder | Holds |
+| --- | --- |
+| `scoreboard.json` | Boggle's top 50 (name, score, date, player count) |
+| `scoreboard-scrabble.json` | Scrabble's top 50 |
+| `player-streaks.json` | Win streaks per player, in 6-hour windows; expired ones are dropped |
+| `scrabble-sessions/<room>.json` | A Scrabble game in progress, to resume it after a reload or a restart |
+
+Files are written atomically (a temporary file renamed over the old one), so a crash leaves
+the old version or the new one, never half a file. A file that does not parse is renamed to
+`<name>.corrupt-<time>` and the game starts from empty, so nothing overwrites what is left of
+it.
+
+The scoreboard file names are `SCOREBOARD_FILES` in `config/constants.ts`;
+`utils/scoreboard.ts` takes the game type, and each game class declares its `gameType`. The
+e2e server uses its own data folder, so test games never reach the real leaderboards.
 
 ## Scrabble
 

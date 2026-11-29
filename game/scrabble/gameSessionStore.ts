@@ -1,25 +1,22 @@
 import fs from "fs";
 import path from "path";
 import { debugLog } from "../../utils/debug";
+import { dataPath, readJson, writeJsonAtomic } from "../../utils/dataDir";
 import type { SerializedScrabbleGame } from "../../src/interfaces/scrabble";
 
-const SESSIONS_DIR = path.join(process.cwd(), "data", "scrabble-sessions");
-
-function ensureDir(): void {
-  if (!fs.existsSync(SESSIONS_DIR)) {
-    fs.mkdirSync(SESSIONS_DIR, { recursive: true });
-  }
-}
+/** One file per game in progress, in the data folder (BOGGLE_DATA_DIR). */
+const sessionsDir = (): string => dataPath("scrabble-sessions");
 
 function sanitizeGameId(gameId: string): string {
   return gameId.replace(/[^a-zA-Z0-9\-_]/g, "");
 }
 
 function sessionPath(gameId: string): string {
+  const dir = sessionsDir();
   const safe = sanitizeGameId(gameId);
-  const resolved = path.join(SESSIONS_DIR, `${safe}.json`);
-  // Verify the resolved path is within SESSIONS_DIR
-  if (!resolved.startsWith(SESSIONS_DIR)) {
+  const resolved = path.join(dir, `${safe}.json`);
+  // Verify the resolved path is within the sessions folder
+  if (!safe || !resolved.startsWith(dir + path.sep)) {
     throw new Error(`Invalid gameId: ${gameId}`);
   }
   return resolved;
@@ -27,8 +24,7 @@ function sessionPath(gameId: string): string {
 
 export function saveSession(gameId: string, data: SerializedScrabbleGame): void {
   try {
-    ensureDir();
-    fs.writeFileSync(sessionPath(gameId), JSON.stringify(data, null, 2));
+    writeJsonAtomic(sessionPath(gameId), data);
     debugLog("SESSION_SAVED", { gameId });
   } catch (error) {
     console.error("Error saving scrabble session:", error);
@@ -37,12 +33,7 @@ export function saveSession(gameId: string, data: SerializedScrabbleGame): void 
 
 export function loadSession(gameId: string): SerializedScrabbleGame | null {
   try {
-    const filePath = sessionPath(gameId);
-    if (!fs.existsSync(filePath)) {
-      return null;
-    }
-    const raw = fs.readFileSync(filePath, "utf8");
-    return JSON.parse(raw);
+    return readJson<SerializedScrabbleGame | null>(sessionPath(gameId), null);
   } catch (error) {
     console.error("Error loading scrabble session:", error);
     return null;
@@ -51,24 +42,22 @@ export function loadSession(gameId: string): SerializedScrabbleGame | null {
 
 export function deleteSession(gameId: string): void {
   try {
-    const filePath = sessionPath(gameId);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      debugLog("SESSION_DELETED", { gameId });
-    }
+    fs.unlinkSync(sessionPath(gameId));
+    debugLog("SESSION_DELETED", { gameId });
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     console.error("Error deleting scrabble session:", error);
   }
 }
 
 export function listSessions(): string[] {
   try {
-    ensureDir();
     return fs
-      .readdirSync(SESSIONS_DIR)
+      .readdirSync(sessionsDir())
       .filter((f) => f.endsWith(".json"))
-      .map((f) => f.replace(".json", ""));
+      .map((f) => f.slice(0, -".json".length));
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     console.error("Error listing scrabble sessions:", error);
     return [];
   }

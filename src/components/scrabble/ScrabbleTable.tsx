@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useScrabbleGameStore } from "@/stores/scrabble-game.store";
 import { useMediaQuery, DESKTOP_QUERY } from "@/hooks/use-media-query";
 import { Button, Card } from "@/components/ui";
@@ -31,12 +31,14 @@ function RackAndActions() {
 export function ScrabbleTable() {
   const isFinished = useScrabbleGameStore((s) => s.gameState?.gameState === "finished");
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
-  const [resultsOpen, setResultsOpen] = useState(false);
-
-  // Pop the results as soon as the game ends; the player can dismiss to look at the board
-  useEffect(() => {
+  // Pop the results as soon as the game ends; the player can dismiss to look at the board.
+  // Adjusted while rendering when isFinished changes, not in an effect (one render, not two).
+  const [resultsOpen, setResultsOpen] = useState(isFinished);
+  const [resultsFor, setResultsFor] = useState(isFinished);
+  if (resultsFor !== isFinished) {
+    setResultsFor(isFinished);
     setResultsOpen(isFinished);
-  }, [isFinished]);
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">

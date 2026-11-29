@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useScrabbleGameStore } from "@/stores/scrabble-game.store";
 import { describeGameEnd, describeOvertime, describeTurnChanged, describeTurnPlayed } from "@/utils/scrabble-messages";
@@ -34,12 +34,10 @@ export function clearSession() {
 }
 
 export const useScrabbleSocketListeners = () => {
-  const initializedRef = useRef(false);
-
+  // One socket per mount, closed by the cleanup. No "already initialized" guard: React's
+  // development mode mounts, unmounts and mounts again, and a guard kept across that would
+  // skip the second mount and leave only the socket the cleanup just closed.
   useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-
     // Start clean: the store outlives the page, so coming back to /scrabble (after
     // leaving to the menu) must not show the previous session's screens.
     useScrabbleGameStore.getState().reset();

@@ -12,6 +12,11 @@ import type { ScrabbleGameEvents, ScrabbleClientEvents } from "./src/interfaces/
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "localhost";
 const port = Number(process.env.PORT) || 3000;
+// HOST pins the address to listen on (127.0.0.1 behind a reverse proxy). Unset, the
+// server listens on every interface, so other devices of the network can play.
+const host = process.env.HOST || undefined;
+// Every game message is a few hundred bytes; Socket.IO's default allows 1 MB per message
+const MAX_MESSAGE_BYTES = 100_000;
 
 function getLocalIPs(): string[] {
   const ips: string[] = [];
@@ -31,7 +36,9 @@ const handler = app.getRequestHandler();
 
 app.prepare().then(() => {
   const httpServer = createServer(handler);
-  const io: TypedServer = new Server<ClientEvents & ScrabbleClientEvents, GameEvents & ScrabbleGameEvents>(httpServer);
+  const io: TypedServer = new Server<ClientEvents & ScrabbleClientEvents, GameEvents & ScrabbleGameEvents>(httpServer, {
+    maxHttpBufferSize: MAX_MESSAGE_BYTES,
+  });
 
   // Every game lives in a room; rooms are created on demand from each game's lobby
   const rooms = new RoomManager(io);
@@ -42,8 +49,9 @@ app.prepare().then(() => {
       console.error(err);
       process.exit(1);
     })
-    .listen(port, () => {
-      console.log(`> Ready on http://${hostname}:${port}`);
+    .listen(port, host, () => {
+      console.log(`> Ready on http://${host ?? hostname}:${port}`);
+      if (host) return;
       for (const ip of getLocalIPs()) {
         console.log(`> Network: http://${ip}:${port}`);
       }

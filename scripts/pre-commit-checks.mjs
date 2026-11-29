@@ -33,7 +33,7 @@ const isGlobalConfig = (f) =>
   ) || f.startsWith(".husky/") || f.startsWith("scripts/");
 
 const isDoc = (f) =>
-  /\.(md|txt)$/.test(f) || f.startsWith("docs/") || f === "scoreboard.json";
+  /\.(md|txt)$/.test(f) || f.startsWith("docs/");
 
 const isCode = (f) => /\.(ts|tsx|js|jsx|mjs|cjs|json)$/.test(f) && !isDoc(f);
 
@@ -83,7 +83,8 @@ const runBuild = globalConfigChanged || appCodeFiles.length > 0;
 
 const run = (label, cmd, args) => {
   console.log(`\n[pre-commit] ${label}: ${cmd} ${args.join(" ")}`);
-  const res = spawnSync(cmd, args, { stdio: "inherit" });
+  // On Windows pnpm is pnpm.cmd, which Node only starts through a shell
+  const res = spawnSync(cmd, args, { stdio: "inherit", shell: process.platform === "win32" });
   if (res.status !== 0) process.exit(res.status ?? 1);
 };
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useSocketsStore } from "@/stores/sockets.store";
 import { useRoomList } from "@/hooks/use-room-list";
+import { useClientValue } from "@/hooks/use-client-value";
 import { isRoomCode, normalizeRoomCodeInput, readRoomCodeFromUrl } from "@/utils/room-url";
 import { useBoggleGameMain } from "./BoggleGameMain/use-boggle-game-main";
 import { useBoggleGameMainStore } from "./BoggleGameMain/boogle-game-main.store";
@@ -15,23 +16,17 @@ export const JoinGameForm = () => {
   const joinError = useBoggleGameMainStore((s) => s.joinError);
   const rooms = useRoomList(socket);
 
-  const [playerName, setPlayerName] = useState("");
+  // Nombre guardado en localStorage y código de sala del link (?sala=). Cada campo
+  // muestra ese valor hasta que el jugador lo cambia (null = sin tocar).
+  const savedName = useClientValue(() => localStorage.getItem("boggle-player-name"), null);
+  const linkedCode = useClientValue(readRoomCodeFromUrl, null);
+  const [editedName, setPlayerName] = useState<string | null>(null);
+  const [chosenRandomName, setUseRandomName] = useState<boolean | null>(null);
+  const [editedCode, setCode] = useState<string | null>(null);
   const [showScoreboard, setShowScoreboard] = useState(false);
-  const [useRandomName, setUseRandomName] = useState(true);
-  const [code, setCode] = useState("");
-  const [linkedCode, setLinkedCode] = useState<string | null>(null);
-
-  // Cargar nombre desde localStorage y el código de sala desde el link (?sala=)
-  useEffect(() => {
-    const savedName = localStorage.getItem("boggle-player-name");
-    if (savedName) {
-      setPlayerName(savedName);
-      setUseRandomName(false);
-    }
-    const fromUrl = readRoomCodeFromUrl();
-    setLinkedCode(fromUrl);
-    if (fromUrl) setCode(fromUrl);
-  }, []);
+  const playerName = editedName ?? savedName ?? "";
+  const useRandomName = chosenRandomName ?? !savedName;
+  const code = editedCode ?? linkedCode ?? "";
 
   // Nombre vacío = el servidor asigna uno aleatorio
   const nameToSend = useRandomName ? "" : playerName.trim();
