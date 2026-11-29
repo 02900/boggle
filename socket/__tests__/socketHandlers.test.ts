@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setupSocketHandlers } from "../socketHandlers";
 import { RoomManager, ROOM_LIMIT_REASON } from "../../game/rooms/RoomManager";
-import { MAX_ROOMS_PER_GAME } from "../../config/constants";
+import { MAX_ROOMS } from "../../config/constants";
 import { rejoinScrabble } from "../scrabble/scrabbleHandlers";
 import { loadScoreboard } from "../../utils/scoreboard";
 import { loadSession } from "../../game/scrabble/gameSessionStore";
@@ -96,17 +96,17 @@ describe("setupSocketHandlers (lobby and rooms)", () => {
     ]);
   });
 
-  it("create-room is refused, with a reason, when every room of the game is in use", () => {
-    for (let i = 0; i < MAX_ROOMS_PER_GAME; i++) createRoom("boggle", `P${i}`);
-    const late = connect("late");
+  it("create-room is refused, with a reason, when every room is in use, both games counted", () => {
+    for (let i = 0; i < MAX_ROOMS - 1; i++) createRoom("boggle", `P${i}`);
+    createRoom("scrabble", "Ana");
+    const late = connect("late", "scrabble");
 
     late._trigger("create-room", { playerName: "Zoe" });
 
     expect(lastCall(late, "join-failed")).toEqual({ reason: ROOM_LIMIT_REASON });
     expect(lastCall(late, "join-confirmed")).toBeUndefined();
-    expect(rooms.listRooms("boggle")).toHaveLength(MAX_ROOMS_PER_GAME);
-    // Scrabble has its own rooms
-    expect(createRoom("scrabble", "Ana").code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    expect(rooms.listRooms("boggle")).toHaveLength(MAX_ROOMS - 1);
+    expect(rooms.listRooms("scrabble")).toHaveLength(1);
   });
 
   it("join-room is refused when the Boggle room is full", () => {

@@ -3,7 +3,7 @@ import { ScrabbleGame } from "../scrabble/ScrabbleGame";
 import { loadSession } from "../scrabble/gameSessionStore";
 import { SCRABBLE_MAX_PLAYERS } from "../../config/scrabbleConstants";
 import { BOGGLE_MAX_PLAYERS } from "../../config/boggleConstants";
-import { MAX_ROOMS_PER_GAME, type GameType } from "../../config/constants";
+import { MAX_ROOMS, type GameType } from "../../config/constants";
 import { debugLog } from "../../utils/debug";
 import type { WordGame, GameIO } from "../shared/WordGame";
 import type { RoomSummary } from "../../src/interfaces/game";
@@ -81,18 +81,18 @@ export class RoomManager {
   }
 
   /**
-   * Whether one more room of this game fits under MAX_ROOMS_PER_GAME. At the limit, the
-   * oldest empty room (nobody connected, waiting to be deleted) is deleted to make way;
-   * with every room in use, the answer is no.
+   * Whether one more room fits under MAX_ROOMS, counting both games. At the limit, the
+   * oldest empty room of either game (nobody connected, waiting to be deleted) is deleted
+   * to make way; with every room in use, the answer is no.
    */
-  makeRoomFor(gameType: GameType): boolean {
-    const ofGame = [...this.rooms.values()].filter((room) => room.gameType === gameType);
-    if (ofGame.length < MAX_ROOMS_PER_GAME) return true;
-    const oldestEmpty = ofGame
+  makeRoom(): boolean {
+    const all = [...this.rooms.values()];
+    if (all.length < MAX_ROOMS) return true;
+    const oldestEmpty = all
       .filter((room) => connectedPlayers(room.game) === 0)
       .sort((a, b) => a.createdAt - b.createdAt)[0];
     if (!oldestEmpty) return false;
-    debugLog("ROOM_EVICTED", { gameType, code: oldestEmpty.code });
+    debugLog("ROOM_EVICTED", { gameType: oldestEmpty.gameType, code: oldestEmpty.code });
     this.deleteRoom(oldestEmpty);
     return true;
   }
@@ -110,7 +110,7 @@ export class RoomManager {
     if (existing) return existing;
     const session = loadSession(code);
     if (!session || session.gameState === "finished") return undefined;
-    if (!this.makeRoomFor("scrabble")) return undefined;
+    if (!this.makeRoom()) return undefined;
     return this.createRoom("scrabble", session.players[0]?.name ?? "?", code);
   }
 

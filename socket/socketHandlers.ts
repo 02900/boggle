@@ -96,7 +96,7 @@ export function setupSocketHandlers(io: TypedServer, rooms: RoomManager): void {
 
     socket.on("create-room", (data) => {
       if (rejectIfInRoom()) return;
-      if (!rooms.makeRoomFor(gameType)) {
+      if (!rooms.makeRoom()) {
         debugLog("EVENT: create-room refused (room limit)", { gameType }, socket.id);
         socket.emit("join-failed", { reason: ROOM_LIMIT_REASON });
         return;
