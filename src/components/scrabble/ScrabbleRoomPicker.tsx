@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useScrabbleSocket } from "@/hooks/use-scrabble-socket";
 import { useRoomList } from "@/hooks/use-room-list";
+import { useClientValue } from "@/hooks/use-client-value";
 import { useScrabbleGameStore } from "@/stores/scrabble-game.store";
 import { Button, Card, Modal } from "@/components/ui";
 import { composeClasses } from "@/utils/compose-classes";
@@ -30,19 +31,16 @@ export function ScrabbleRoomPicker() {
   const socket = useScrabbleGameStore((s) => s.socket);
   const isConnected = useScrabbleGameStore((s) => s.isConnected);
   const rooms = useRoomList(socket);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [linkedCode, setLinkedCode] = useState<string | null>(null);
+  // The saved name and the link's room code fill the fields until the player edits them
+  // (null = untouched).
+  const savedName = useClientValue(() => localStorage.getItem("scrabble-player-name"), null);
+  const linkedCode = useClientValue(readRoomCodeFromUrl, null);
+  const [editedName, setName] = useState<string | null>(null);
+  const [editedCode, setCode] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [scoresOpen, setScoresOpen] = useState(false);
-
-  useEffect(() => {
-    const savedName = localStorage.getItem("scrabble-player-name");
-    if (savedName) setName(savedName);
-    const fromUrl = readRoomCodeFromUrl();
-    setLinkedCode(fromUrl);
-    if (fromUrl) setCode(fromUrl);
-  }, []);
+  const name = editedName ?? savedName ?? "";
+  const code = editedCode ?? linkedCode ?? "";
 
   const playerName = name.trim();
   const canAct = isConnected && playerName.length > 0;

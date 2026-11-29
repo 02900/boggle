@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useClientValue } from "@/hooks/use-client-value";
 
 interface ClientOnlyProps {
   children: React.ReactNode;
@@ -11,11 +11,7 @@ interface ClientOnlyProps {
  * Componente que solo renderiza en el cliente para evitar problemas de SSR
  */
 export const ClientOnly = ({ children, fallback = null }: ClientOnlyProps) => {
-  const [hasMounted, setHasMounted] = useState(false);
-
-  useEffect(() => {
-    setHasMounted(true);
-  }, []);
+  const hasMounted = useClientValue(() => true, false);
 
   if (!hasMounted) {
     return <>{fallback}</>;

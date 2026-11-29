@@ -1,91 +1,70 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import { useSocketsStore } from "@/stores/sockets.store";
 import { useSocket } from "@/hooks/useSocket";
+import type { DiceRoll } from "@/interfaces/game";
+
+// Animar dados en grupos de 4 para hacer la animación más emocionante
+const ANIMATION_STEPS = [
+  [0, 1, 2, 3], // Primera fila
+  [4, 5, 6, 7], // Segunda fila
+  [8, 9, 10, 11], // Tercera fila
+  [12, 13, 14, 15], // Cuarta fila
+];
+const ROLL_MS = 1500; // Simular lanzamiento de dados por 1.5 segundos
+const PAUSE_MS = 300; // Pausa entre grupos
+const HOLD_MS = 1000; // El tablero completo, antes de cerrar
 
 export const DiceRollingAnimation = () => {
   const { diceRolling } = useSocketsStore();
   const { clearDiceRolling } = useSocket();
+
+  if (!diceRolling) return null;
+  // Se monta una vez por tirada: su estado empieza limpio, sin nada que reiniciar.
+  return <DiceRollingBoard dice={diceRolling} onDone={clearDiceRolling} />;
+};
+
+const DiceRollingBoard = ({ dice, onDone }: { dice: DiceRoll[]; onDone: () => void }) => {
+  // El primer grupo ya está rodando al montar
   const [currentStep, setCurrentStep] = useState(0);
-  const [animatingDice, setAnimatingDice] = useState<number[]>([]);
+  const [animatingDice, setAnimatingDice] = useState<number[]>(ANIMATION_STEPS[0]);
   const [finalResults, setFinalResults] = useState<{ [key: number]: string }>(
     {}
   );
   const [completedDice, setCompletedDice] = useState<Set<number>>(new Set());
-  const animationStarted = useRef(false);
+
+  // Read the latest props from the timers without restarting the animation
+  const finish = useEffectEvent(() => onDone());
+  const letterOf = useEffectEvent((diceIndex: number) => dice[diceIndex].letter);
+  const hasDice = useEffectEvent(() => dice.length > 0);
 
   useEffect(() => {
-    if (!diceRolling) {
-      // Reset all state when diceRolling becomes null (animation cleared)
-      setCurrentStep(0);
-      setAnimatingDice([]);
-      setFinalResults({});
-      setCompletedDice(new Set());
-      animationStarted.current = false;
-      return;
-    }
-    
-    if (diceRolling.length === 0 || animationStarted.current) return;
-
-    // Reset all state for new animation
-    setCurrentStep(0);
-    setAnimatingDice([]);
-    setFinalResults({});
-    setCompletedDice(new Set());
-    animationStarted.current = true;
-
-    // Animar dados en grupos de 4 para hacer la animación más emocionante
-    const animationSteps = [
-      [0, 1, 2, 3], // Primera fila
-      [4, 5, 6, 7], // Segunda fila
-      [8, 9, 10, 11], // Tercera fila
-      [12, 13, 14, 15], // Cuarta fila
-    ];
-
+    if (!hasDice()) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
     let stepIndex = 0;
 
-    const animateNextStep = () => {
-      if (stepIndex >= animationSteps.length) {
-        // Animación completada
-        setTimeout(() => {
-          clearDiceRolling();
-        }, 1000);
-        return;
-      }
-
-      const currentDiceIndices = animationSteps[stepIndex];
-      setAnimatingDice(currentDiceIndices);
+    const rollStep = () => {
+      setAnimatingDice(ANIMATION_STEPS[stepIndex]);
       setCurrentStep(stepIndex);
-
-      // Simular lanzamiento de dados por 1.5 segundos
-      setTimeout(() => {
-        // Mostrar resultados finales para estos dados
-        setFinalResults((prev) => {
-          const newResults = { ...prev };
-          currentDiceIndices.forEach((diceIndex) => {
-            newResults[diceIndex] = diceRolling[diceIndex].letter;
-          });
-          return newResults;
-        });
-
-        setCompletedDice((prev) => {
-          const newCompleted = new Set(prev);
-          currentDiceIndices.forEach((diceIndex) => {
-            newCompleted.add(diceIndex);
-          });
-          return newCompleted;
-        });
-
-        setAnimatingDice([]);
-
-        stepIndex++;
-        setTimeout(animateNextStep, 300); // Pausa entre grupos
-      }, 1500);
+      later(revealStep, ROLL_MS);
     };
 
-    animateNextStep();
-  }, [diceRolling, clearDiceRolling]);
+    // Mostrar resultados finales para estos dados
+    const revealStep = () => {
+      const currentDiceIndices = ANIMATION_STEPS[stepIndex];
+      const letters = Object.fromEntries(currentDiceIndices.map((i) => [i, letterOf(i)]));
+      setFinalResults((prev) => ({ ...prev, ...letters }));
+      setCompletedDice((prev) => new Set([...prev, ...currentDiceIndices]));
+      setAnimatingDice([]);
 
-  if (!diceRolling) return null;
+      stepIndex++;
+      if (stepIndex < ANIMATION_STEPS.length) later(rollStep, PAUSE_MS);
+      else later(finish, PAUSE_MS + HOLD_MS); // Animación completada
+    };
+
+    later(revealStep, ROLL_MS);
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   return (
     <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50">
@@ -101,7 +80,7 @@ export const DiceRollingAnimation = () => {
 
         {/* Tablero de dados */}
         <div className="grid grid-cols-4 gap-3 max-w-md mx-auto mb-6">
-          {diceRolling.map((_, index) => (
+          {dice.map((_, index) => (
             <RenderDice
               key={index}
               diceIndex={index}
