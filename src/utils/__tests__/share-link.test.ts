@@ -8,11 +8,22 @@ const answer = (status: number, body: unknown) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 
 describe("shareLinkFor", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("is the plain link when the site makes no invites", async () => {
+    // A build for a site with invites sets the variable, and tests may run in that build
+    vi.stubEnv("NEXT_PUBLIC_INVITE_ENDPOINT", "");
     const fetchFn = answer(200, {});
     expect(await shareLinkFor(LINK, undefined, fetchFn)).toEqual({ url: LINK, expiresAt: null });
     expect(await shareLinkFor(LINK, "", fetchFn)).toEqual({ url: LINK, expiresAt: null });
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("asks the endpoint the build was made with when none is passed", async () => {
+    vi.stubEnv("NEXT_PUBLIC_INVITE_ENDPOINT", ENDPOINT);
+    const fetchFn = answer(403, {});
+    await shareLinkFor(LINK, undefined, fetchFn);
+    expect(fetchFn).toHaveBeenCalledWith(ENDPOINT, expect.anything());
   });
 
   it("asks the endpoint for an invite to the room's path, with the visitor's cookies", async () => {
